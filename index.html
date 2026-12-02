@@ -860,6 +860,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="btn btn-light btn-sm" id="btnShareLinkTop">🔗 Bagikan Link</button>
         <button class="btn btn-light btn-sm" id="btnAddServiceTop">+ Catat Service</button>
         <button class="btn btn-light btn-sm" id="btnAddVehicleTop">+ Kendaraan</button>
       </div>
@@ -1321,6 +1322,37 @@
     </div>
   </div>
 
+  <!-- MODAL 5: BAGIKAN LINK APLIKASI -->
+  <div class="modal-overlay" id="modalShare">
+    <div class="modal-box" style="max-width:500px;">
+      <div class="modal-head">
+        <h3>🔗 Bagikan Link Aplikasi</h3>
+        <button class="close-btn" data-close="modalShare">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px;">
+          Bagikan link ini agar aplikasi dapat dibuka dari browser <strong>Laptop, Android, maupun iPhone</strong> oleh siapa saja:
+        </p>
+        <div class="field" style="margin-bottom:12px;">
+          <label for="shareUrlOutput">Link Aplikasi Publik</label>
+          <input type="text" class="input" id="shareUrlOutput" readonly style="background:#f8fafc;font-size:13.5px;font-weight:600;" />
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:9px;font-size:13px;cursor:pointer;background:var(--primary-soft);padding:11px 12px;border-radius:10px;border:1px solid #bfdbfe;">
+          <input type="checkbox" id="chkIncludeDataInLink" style="margin-top:3px;width:17px;height:17px;" />
+          <span><strong>Sertakan Data Kendaraan Saat Ini di Dalam Link</strong><br/><small style="color:var(--muted);">Penerima link otomatis dapat memuat daftar kendaraan &amp; riwayat service yang sudah Anda input.</small></span>
+        </label>
+      </div>
+      <div class="modal-foot" style="flex-wrap:wrap;justify-content:space-between;">
+        <button type="button" class="btn btn-outline btn-sm" data-close="modalShare">Tutup</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="btnNativeShare" style="display:none;">📲 Share HP</button>
+          <button type="button" class="btn btn-success btn-sm" id="btnShareWhatsApp">💬 WhatsApp</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnCopyShareLink">📋 Salin Link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-wrap" id="toastWrap"></div>
 
   <script>
@@ -1645,6 +1677,62 @@
         renderAll();
       }
 
+      const DEFAULT_PUBLIC_URL = 'https://jacdeff-dev.github.io/KENDARAAN/';
+
+      function encodeShareState(obj) {
+        const json = JSON.stringify(obj);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodeShareState(token) {
+        const b64 = token.replace(/-/g, '+').replace(/_/g, '/');
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return JSON.parse(new TextDecoder().decode(bytes));
+      }
+
+      function getBasePublicUrl() {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          return window.location.origin + window.location.pathname;
+        }
+        return DEFAULT_PUBLIC_URL;
+      }
+
+      function buildShareUrl() {
+        const base = getBasePublicUrl();
+        const withData = document.getElementById('chkIncludeDataInLink').checked;
+        if (!withData) return base;
+        return `${base}#share=${encodeShareState(state)}`;
+      }
+
+      function checkIncomingSharedUrl() {
+        const h = window.location.hash || '';
+        if (!h.startsWith('#share=')) return;
+        try {
+          const token = h.slice('#share='.length);
+          const shared = decodeShareState(token);
+          if (shared && Array.isArray(shared.vehicles)) {
+            if (confirm(`Ditemukan data bersama (${shared.vehicles.length} kendaraan & ${(shared.serviceHistory || []).length} riwayat service) dari link yang dibagikan. Muat data ini ke perangkat Anda?`)) {
+              state = {
+                vehicles: shared.vehicles || [],
+                serviceHistory: shared.serviceHistory || [],
+                taxHistory: shared.taxHistory || []
+              };
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              toast('✅ Data bersama dari link berhasil dimuat!');
+            }
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+          }
+        } catch (err) {
+          console.error('Gagal membaca data dari link:', err);
+        }
+      }
       function getVehicle(id) {
         return state.vehicles.find(v => v.id === id) || null;
       }
@@ -2080,6 +2168,52 @@
         document.getElementById('btnAddServiceTop').addEventListener('click', () => openServiceModal(null));
         document.getElementById('btnAddServiceMain').addEventListener('click', () => openServiceModal(null));
 
+        // Share Link Modal Events
+        const shareOut = document.getElementById('shareUrlOutput');
+        const chkData = document.getElementById('chkIncludeDataInLink');
+        const nativeBtn = document.getElementById('btnNativeShare');
+        if (navigator.share) nativeBtn.style.display = 'inline-flex';
+
+        document.getElementById('btnShareLinkTop').addEventListener('click', () => {
+          chkData.checked = false;
+          shareOut.value = buildShareUrl();
+          openModal('modalShare');
+        });
+
+        chkData.addEventListener('change', () => {
+          shareOut.value = buildShareUrl();
+        });
+
+        document.getElementById('btnCopyShareLink').addEventListener('click', async () => {
+          const url = buildShareUrl();
+          shareOut.value = url;
+          try {
+            await navigator.clipboard.writeText(url);
+            toast('📋 Link berhasil disalin! Siap ditempel & dibagikan.');
+          } catch (e) {
+            shareOut.select();
+            document.execCommand('copy');
+            toast('📋 Link berhasil disalin!');
+          }
+        });
+
+        document.getElementById('btnShareWhatsApp').addEventListener('click', () => {
+          const url = buildShareUrl();
+          const text = `Aplikasi Monitoring Service & Pajak Kendaraan:\n${url}`;
+          window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+        });
+
+        nativeBtn.addEventListener('click', async () => {
+          const url = buildShareUrl();
+          try {
+            await navigator.share({
+              title: 'Monitoring Service Kendaraan',
+              text: 'Aplikasi Monitoring Service 10.000 KM / 6 Bulan & Pajak Kendaraan',
+              url
+            });
+          } catch (err) {}
+        });
+
         document.getElementById('sVehicleId').addEventListener('change', e => {
           const v = getVehicle(e.target.value);
           if (v) document.getElementById('sOdoKm').value = v.currentKm;
@@ -2358,6 +2492,7 @@
         });
       }
 
+      checkIncomingSharedUrl();
       initFormOptions();
       bindEvents();
       renderAll();
