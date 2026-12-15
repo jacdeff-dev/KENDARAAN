@@ -104,6 +104,38 @@
       flex-wrap: wrap;
     }
 
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      margin-top: 4px;
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #fbbf24;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .sync-dot.online {
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+
+    .sync-dot.error {
+      background: #f87171;
+    }
+
     /* Desktop Navigation Tabs */
     .desktop-nav {
       background: var(--surface);
@@ -857,9 +889,14 @@
         <div>
           <h1>Monitoring Service Kendaraan</h1>
           <p>Kontrol 10.000 KM / 6 Bulan, Pajak Tahunan &amp; Riwayat Ganti Part</p>
+          <div class="sync-badge" id="syncBadge">
+            <span class="sync-dot" id="syncDot"></span>
+            <span id="syncStatusText">Menghubungkan Mode Online...</span>
+          </div>
         </div>
       </div>
       <div class="header-actions">
+        <button class="btn btn-light btn-sm" id="btnSyncNow" title="Sinkronkan data terbaru dari semua pengguna">🔄 Sync</button>
         <button class="btn btn-light btn-sm" id="btnShareLinkTop">🔗 Bagikan Link</button>
         <button class="btn btn-light btn-sm" id="btnAddServiceTop">+ Catat Service</button>
         <button class="btn btn-light btn-sm" id="btnAddVehicleTop">+ Kendaraan</button>
@@ -1036,12 +1073,59 @@
       </div>
     </section>
 
-    <!-- VIEW 4: BACKUP, SINKRONISASI HP-LAPTOP & EXPORT EXCEL -->
+    <!-- VIEW 4: BACKUP, SINKRONISASI CLOUD & EXPORT EXCEL -->
     <section class="view-section" id="view-data">
       <div class="section-header">
-        <h2>💾 Export Laporan Excel (CSV) &amp; Pindah Data (Laptop ↔ Android/iPhone)</h2>
+        <h2>☁️ Sinkronisasi Online Multi-User, Cloud Permanen &amp; Export Excel</h2>
       </div>
       <div class="vehicles-grid">
+        <div class="card" style="padding:18px;grid-column:1/-1;border-color:#bfdbfe;background:linear-gradient(180deg,#eff6ff 0%,#ffffff 100%);">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <h3 style="font-size:16px;margin-bottom:4px;">🌐 Sinkronisasi Real-Time Antar Pengguna (Aktif Otomatis)</h3>
+              <p style="font-size:13px;color:var(--muted);">
+                Setiap perubahan (tambah kendaraan, update KM, catat service, bayar pajak) langsung terkirim otomatis dalam &lt; 1 detik ke seluruh pemegang link tanpa perlu login.
+              </p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btnSyncTabNow">🔄 Tarik Update Sekarang</button>
+          </div>
+
+          <div style="background:#ffffff;border:1px solid var(--border);border-radius:10px;padding:13px;margin-top:8px;">
+            <div style="font-size:13.5px;font-weight:700;margin-bottom:4px;">🗄️ Database Cloud Permanen (Opsional — Google Sheets / Firebase)</div>
+            <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+              Relay real-time bawaan aktif otomatis untuk sinkronisasi langsung, namun agar riwayat data tersimpan <strong>permanen selamanya</strong> (meski semua perangkat sedang tutup berhari-hari), Anda dapat menempelkan URL <strong>Google Apps Script Web App</strong> atau <strong>Firebase Realtime DB (.json)</strong> di bawah. Saat klik <strong>Bagikan Link</strong>, koneksi database ini otomatis ikut terbawa di dalam link!
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <input type="url" class="input" id="cloudDbUrlInput" style="flex:1;min-width:240px;" placeholder="https://script.google.com/macros/s/.../exec atau https://...firebaseio.com/kendaraan.json" />
+              <button type="button" class="btn btn-success btn-sm" id="btnSaveCloudDb">💾 Simpan &amp; Hubungkan</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnClearCloudDb">Putuskan</button>
+            </div>
+            <div id="cloudDbInfo" style="font-size:12px;color:var(--muted);">Status: Menggunakan Sinkronisasi Real-Time Bawaan (Zero-Config).</div>
+            <details style="margin-top:10px;font-size:12.5px;">
+              <summary style="cursor:pointer;font-weight:600;color:var(--primary);">📋 Panduan 2 Menit: Cara Buat Database Google Sheets Gratis (Anti-Hilang Permanen)</summary>
+              <div style="margin-top:8px;padding:10px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;line-height:1.55;">
+                <ol style="margin-left:18px;margin-bottom:8px;">
+                  <li>Buka <strong>Google Sheets</strong> baru → menu <strong>Extensions → Apps Script</strong>.</li>
+                  <li>Hapus isinya lalu tempel kode di bawah, tekan <strong>Save</strong>:</li>
+                </ol>
+                <textarea readonly id="gasSnippet" rows="7" style="width:100%;font-family:monospace;font-size:11.5px;padding:8px;border:1px solid var(--border-strong);border-radius:6px;background:#0f172a;color:#e2e8f0;">function doGet() {
+  var val = PropertiesService.getScriptProperties().getProperty('KENDARAAN_DB') || '{}';
+  return ContentService.createTextOutput(val).setMimeType(ContentService.MimeType.JSON);
+}
+function doPost(e) {
+  var body = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+  PropertiesService.getScriptProperties().setProperty('KENDARAAN_DB', body);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}</textarea>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px;flex-wrap:wrap;">
+                  <span style="color:var(--muted);">3. Klik <strong>Deploy → New deployment → Web app</strong> → Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong> → salin URL <code>/exec</code> ke kolom di atas.</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnCopyGasCode">📋 Salin Kode Script</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+
         <div class="card" style="padding:18px;">
           <h3 style="font-size:16px;margin-bottom:6px;">📊 Download Laporan Excel (CSV)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
@@ -1054,9 +1138,9 @@
         </div>
 
         <div class="card" style="padding:18px;">
-          <h3 style="font-size:16px;margin-bottom:6px;">🔄 Backup / Pindahkan Data Antar Perangkat</h3>
+          <h3 style="font-size:16px;margin-bottom:6px;">🔄 Backup / Restore JSON Manual</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
-            Data tersimpan otomatis di browser perangkat ini. Gunakan <strong>Backup JSON</strong> lalu kirim ke HP Android/iPhone atau Laptop untuk memuat data yang sama melalui <strong>Restore JSON</strong>.
+            Cadangkan seluruh data armada &amp; riwayat ke file <code>.json</code> atau pulihkan kapan saja.
           </p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-outline" id="btnBackupData">💾 Backup Data (.json)</button>
@@ -1331,15 +1415,15 @@
       </div>
       <div class="modal-body">
         <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px;">
-          Bagikan link ini agar aplikasi dapat dibuka dari browser <strong>Laptop, Android, maupun iPhone</strong> oleh siapa saja:
+          Bagikan link ini ke <strong>Laptop, Android, maupun iPhone</strong>. Semua pemegang link kini <strong>otomatis tersinkronisasi secara real-time</strong> saat ada yang menambah kendaraan, update KM, catat service, atau bayar pajak:
         </p>
         <div class="field" style="margin-bottom:12px;">
-          <label for="shareUrlOutput">Link Aplikasi Publik</label>
+          <label for="shareUrlOutput">Link Aplikasi Online</label>
           <input type="text" class="input" id="shareUrlOutput" readonly style="background:#f8fafc;font-size:13.5px;font-weight:600;" />
         </div>
         <label style="display:flex;align-items:flex-start;gap:9px;font-size:13px;cursor:pointer;background:var(--primary-soft);padding:11px 12px;border-radius:10px;border:1px solid #bfdbfe;">
           <input type="checkbox" id="chkIncludeDataInLink" style="margin-top:3px;width:17px;height:17px;" />
-          <span><strong>Sertakan Data Kendaraan Saat Ini di Dalam Link</strong><br/><small style="color:var(--muted);">Penerima link otomatis dapat memuat daftar kendaraan &amp; riwayat service yang sudah Anda input.</small></span>
+          <span><strong>Sertakan Snapshot Data di URL (Opsional/Cadangan Offline)</strong><br/><small style="color:var(--muted);">Tanpa mencentang pun data sudah tersinkron otomatis secara online antar pengguna.</small></span>
         </label>
       </div>
       <div class="modal-foot" style="flex-wrap:wrap;justify-content:space-between;">
@@ -1645,11 +1729,36 @@
           }
         ];
 
-        return { vehicles, serviceHistory, taxHistory };
+        return { vehicles, serviceHistory, taxHistory, deletedIds: [] };
+      }
+
+      const CLOUD_URL_KEY = 'KENDARAAN_PAS_CLOUD_DB_URL';
+      const NTFY_URL = 'https://ntfy.sh/pas_kendaraan_live_9821';
+      const CLIENT_ID = 'u_' + Math.random().toString(36).slice(2, 8);
+
+      function getCloudDbUrl() {
+        return (localStorage.getItem(CLOUD_URL_KEY) || '').trim();
+      }
+
+      function normalizeVehicle(v) {
+        const ts = Number(v.updatedAt || 1);
+        return {
+          ...v,
+          updatedAt: ts,
+          kmUpdatedAt: Number(v.kmUpdatedAt || ts),
+          serviceUpdatedAt: Number(v.serviceUpdatedAt || ts),
+          taxUpdatedAt: Number(v.taxUpdatedAt || ts)
+        };
+      }
+
+      function normalizeRecord(r) {
+        return { ...r, updatedAt: Number(r.updatedAt || 1) };
       }
 
       let state = loadState();
       let selectedQuickParts = new Set();
+      let syncBusy = false;
+      let lastGossipSentAt = 0;
 
       function loadState() {
         try {
@@ -1658,9 +1767,10 @@
             const p = JSON.parse(raw);
             if (p && Array.isArray(p.vehicles)) {
               return {
-                vehicles: p.vehicles || [],
-                serviceHistory: p.serviceHistory || [],
-                taxHistory: p.taxHistory || []
+                vehicles: p.vehicles.map(normalizeVehicle),
+                serviceHistory: (p.serviceHistory || []).map(normalizeRecord),
+                taxHistory: (p.taxHistory || []).map(normalizeRecord),
+                deletedIds: Array.isArray(p.deletedIds) ? p.deletedIds : []
               };
             }
           }
@@ -1668,13 +1778,363 @@
           console.error(err);
         }
         const initial = createSampleState();
+        initial.vehicles = initial.vehicles.map(normalizeVehicle);
+        initial.serviceHistory = initial.serviceHistory.map(normalizeRecord);
+        initial.taxHistory = initial.taxHistory.map(normalizeRecord);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
         return initial;
       }
 
-      function saveState() {
+      function saveLocalOnly() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         renderAll();
+      }
+
+      function getMaxTimestamp(st) {
+        let maxTs = 1;
+        (st.vehicles || []).forEach(v => {
+          maxTs = Math.max(maxTs, Number(v.updatedAt || 1), Number(v.kmUpdatedAt || 1), Number(v.serviceUpdatedAt || 1), Number(v.taxUpdatedAt || 1));
+        });
+        (st.serviceHistory || []).forEach(r => { maxTs = Math.max(maxTs, Number(r.updatedAt || 1)); });
+        (st.taxHistory || []).forEach(r => { maxTs = Math.max(maxTs, Number(r.updatedAt || 1)); });
+        return maxTs;
+      }
+
+      function setSyncUI(statusText, mode) {
+        const txt = document.getElementById('syncStatusText');
+        const dot = document.getElementById('syncDot');
+        if (txt) txt.textContent = statusText;
+        if (dot) {
+          dot.classList.remove('online', 'error');
+          if (mode === 'online') dot.classList.add('online');
+          else if (mode === 'error') dot.classList.add('error');
+        }
+      }
+
+      function mergeVehicleFieldWise(localV, remV) {
+        const base = Number(remV.updatedAt || 1) >= Number(localV.updatedAt || 1) ? { ...remV } : { ...localV };
+        base.updatedAt = Math.max(Number(localV.updatedAt || 1), Number(remV.updatedAt || 1));
+
+        if (Number(remV.kmUpdatedAt || 1) > Number(localV.kmUpdatedAt || 1)) {
+          base.currentKm = remV.currentKm;
+          base.kmUpdatedAt = Number(remV.kmUpdatedAt || 1);
+        } else {
+          base.currentKm = localV.currentKm;
+          base.kmUpdatedAt = Number(localV.kmUpdatedAt || 1);
+        }
+
+        if (Number(remV.serviceUpdatedAt || 1) > Number(localV.serviceUpdatedAt || 1)) {
+          base.lastServiceKm = remV.lastServiceKm;
+          base.lastServiceDate = remV.lastServiceDate;
+          base.serviceUpdatedAt = Number(remV.serviceUpdatedAt || 1);
+        } else {
+          base.lastServiceKm = localV.lastServiceKm;
+          base.lastServiceDate = localV.lastServiceDate;
+          base.serviceUpdatedAt = Number(localV.serviceUpdatedAt || 1);
+        }
+
+        if (Number(remV.taxUpdatedAt || 1) > Number(localV.taxUpdatedAt || 1)) {
+          base.taxDueDate = remV.taxDueDate;
+          base.taxCost = remV.taxCost;
+          base.taxUpdatedAt = Number(remV.taxUpdatedAt || 1);
+        } else {
+          base.taxDueDate = localV.taxDueDate;
+          base.taxCost = localV.taxCost;
+          base.taxUpdatedAt = Number(localV.taxUpdatedAt || 1);
+        }
+        return base;
+      }
+
+      function mergeRemote(remote) {
+        if (!remote || typeof remote !== 'object') return false;
+        let changed = false;
+
+        const incomingDel = remote.deletedIds || remote.d || [];
+        const delSet = new Set(state.deletedIds || []);
+        incomingDel.forEach(id => {
+          if (id && !delSet.has(id)) { delSet.add(id); changed = true; }
+        });
+
+        const remVehicles = remote.vehicles || remote.v;
+        if (Array.isArray(remVehicles)) {
+          const vMap = new Map(state.vehicles.map(v => [v.id, normalizeVehicle(v)]));
+          remVehicles.forEach(rawV => {
+            if (!rawV || !rawV.id || delSet.has(rawV.id)) return;
+            const rv = normalizeVehicle(rawV);
+            const ex = vMap.get(rv.id);
+            if (!ex) {
+              vMap.set(rv.id, rv);
+              changed = true;
+            } else {
+              const merged = mergeVehicleFieldWise(ex, rv);
+              if (JSON.stringify(merged) !== JSON.stringify(ex)) {
+                vMap.set(rv.id, merged);
+                changed = true;
+              }
+            }
+          });
+          const beforeLen = state.vehicles.length;
+          state.vehicles = [...vMap.values()].filter(v => !delSet.has(v.id));
+          if (state.vehicles.length !== beforeLen) changed = true;
+        }
+
+        const remSrv = remote.serviceHistory || remote.sh;
+        if (Array.isArray(remSrv)) {
+          const sMap = new Map(state.serviceHistory.map(r => [r.id, normalizeRecord(r)]));
+          remSrv.forEach(rawR => {
+            if (!rawR || !rawR.id || delSet.has(rawR.id)) return;
+            const rr = normalizeRecord(rawR);
+            const ex = sMap.get(rr.id);
+            if (!ex || rr.updatedAt > ex.updatedAt) {
+              sMap.set(rr.id, rr);
+              changed = true;
+            }
+          });
+          const beforeLen = state.serviceHistory.length;
+          state.serviceHistory = [...sMap.values()].filter(r => !delSet.has(r.id));
+          if (state.serviceHistory.length !== beforeLen) changed = true;
+        }
+
+        const remTax = remote.taxHistory || remote.th;
+        if (Array.isArray(remTax)) {
+          const tMap = new Map(state.taxHistory.map(r => [r.id, normalizeRecord(r)]));
+          remTax.forEach(rawR => {
+            if (!rawR || !rawR.id || delSet.has(rawR.id)) return;
+            const rr = normalizeRecord(rawR);
+            const ex = tMap.get(rr.id);
+            if (!ex || rr.updatedAt > ex.updatedAt) {
+              tMap.set(rr.id, rr);
+              changed = true;
+            }
+          });
+          const beforeLen = state.taxHistory.length;
+          state.taxHistory = [...tMap.values()].filter(r => !delSet.has(r.id));
+          if (state.taxHistory.length !== beforeLen) changed = true;
+        }
+
+        if (delSet.size > 0) {
+          const filtV = state.vehicles.filter(v => !delSet.has(v.id));
+          const filtS = state.serviceHistory.filter(r => !delSet.has(r.id));
+          const filtT = state.taxHistory.filter(r => !delSet.has(r.id));
+          if (filtV.length !== state.vehicles.length || filtS.length !== state.serviceHistory.length || filtT.length !== state.taxHistory.length) {
+            changed = true;
+          }
+          state.vehicles = filtV;
+          state.serviceHistory = filtS;
+          state.taxHistory = filtT;
+        }
+
+        state.deletedIds = [...delSet].slice(-250);
+        return changed;
+      }
+
+      async function postNtfyMessage(payloadObj) {
+        const bodyStr = JSON.stringify(payloadObj);
+        const res = await fetch(NTFY_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: bodyStr
+        });
+        return res.ok;
+      }
+
+      async function publishChunkedSnapshot() {
+        const maxPerChunk = 2400;
+        const chunks = [];
+        let cur = { t: 'patch', s: CLIENT_ID, v: [], sh: [], th: [], d: [] };
+
+        function flush() {
+          if (cur.v.length || cur.sh.length || cur.th.length || cur.d.length) {
+            chunks.push(cur);
+            cur = { t: 'patch', s: CLIENT_ID, v: [], sh: [], th: [], d: [] };
+          }
+        }
+
+        function pushItem(field, item) {
+          cur[field].push(item);
+          if (JSON.stringify(cur).length > maxPerChunk) {
+            cur[field].pop();
+            flush();
+            cur[field].push(item);
+          }
+        }
+
+        state.vehicles.forEach(v => pushItem('v', v));
+        state.serviceHistory.forEach(sh => pushItem('sh', sh));
+        state.taxHistory.forEach(th => pushItem('th', th));
+        state.deletedIds.slice(-120).forEach(d => pushItem('d', d));
+        flush();
+
+        let ok = false;
+        for (const ch of chunks) {
+          if (await postNtfyMessage(ch)) ok = true;
+        }
+        return ok;
+      }
+
+      async function writePermanentCloudDb() {
+        const url = getCloudDbUrl();
+        if (!url) return false;
+        const payload = JSON.stringify({
+          vehicles: state.vehicles,
+          serviceHistory: state.serviceHistory,
+          taxHistory: state.taxHistory,
+          deletedIds: state.deletedIds.slice(-250),
+          updatedAt: Date.now()
+        });
+        const isFirebase = url.includes('firebaseio.com') || url.includes('firebasedatabase.app');
+        const res = await fetch(url, {
+          method: isFirebase ? 'PUT' : 'POST',
+          headers: { 'Content-Type': isFirebase ? 'application/json' : 'text/plain;charset=utf-8' },
+          body: payload
+        });
+        return res.ok;
+      }
+
+      async function readPermanentCloudDb() {
+        const url = getCloudDbUrl();
+        if (!url) return null;
+        try {
+          const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (data && typeof data === 'object' && (Array.isArray(data.vehicles) || Array.isArray(data.serviceHistory))) {
+            return data;
+          }
+        } catch (e) {
+          console.warn('Permanent Cloud DB GET failed:', e);
+        }
+        return null;
+      }
+
+      async function saveState(delta) {
+        saveLocalOnly();
+        setSyncUI('Menyimpan Online...', 'online');
+        let synced = false;
+
+        try {
+          if (delta && JSON.stringify({ t: 'patch', s: CLIENT_ID, ...delta }).length < 2800) {
+            synced = await postNtfyMessage({ t: 'patch', s: CLIENT_ID, ...delta });
+          } else {
+            synced = await publishChunkedSnapshot();
+          }
+        } catch (e) {
+          console.warn('ntfy publish err:', e);
+        }
+
+        if (getCloudDbUrl()) {
+          try {
+            const remoteSnap = await readPermanentCloudDb();
+            if (remoteSnap && mergeRemote(remoteSnap)) {
+              saveLocalOnly();
+            }
+            if (await writePermanentCloudDb()) synced = true;
+          } catch (e) {
+            console.warn('Permanent DB write err:', e);
+          }
+        }
+
+        if (synced) {
+          setSyncUI(getCloudDbUrl() ? 'Online Permanen Tersinkron' : 'Online Real-Time Aktif', 'online');
+        } else {
+          setSyncUI('Tersimpan Lokal (Offline)', 'error');
+        }
+      }
+
+      async function pullCloud(silent) {
+        if (syncBusy) return;
+        syncBusy = true;
+        let onlineOk = false;
+        let anyChange = false;
+
+        if (getCloudDbUrl()) {
+          const permData = await readPermanentCloudDb();
+          if (permData) {
+            onlineOk = true;
+            if (mergeRemote(permData)) anyChange = true;
+          }
+        }
+
+        try {
+          const res = await fetch(NTFY_URL + '/json?poll=1&since=12h', { method: 'GET', cache: 'no-store' });
+          if (res.ok) {
+            onlineOk = true;
+            const txt = await res.text();
+            txt.split('\n').map(l => l.trim()).filter(Boolean).forEach(line => {
+              try {
+                const evt = JSON.parse(line);
+                if (evt && evt.event === 'message' && evt.message) {
+                  const msg = JSON.parse(evt.message);
+                  if (msg && msg.t === 'patch' && mergeRemote(msg)) {
+                    anyChange = true;
+                  }
+                }
+              } catch (ignore) {}
+            });
+          }
+        } catch (e) {
+          console.warn('ntfy poll err:', e);
+        }
+
+        if (anyChange) {
+          saveLocalOnly();
+          if (!silent) toast('🔄 Data terbaru berhasil disinkronkan!');
+        } else if (!silent && onlineOk) {
+          toast('🟢 Data sudah paling baru & tersinkron!');
+        }
+
+        if (onlineOk) {
+          setSyncUI(getCloudDbUrl() ? 'Online Permanen Tersinkron' : 'Online Real-Time Aktif', 'online');
+        } else {
+          setSyncUI('Mode Lokal / Offline', 'error');
+        }
+        syncBusy = false;
+      }
+
+      function initRealtimeSync() {
+        try {
+          if (typeof EventSource !== 'undefined') {
+            const es = new EventSource(NTFY_URL + '/sse');
+            es.onopen = () => {
+              setSyncUI(getCloudDbUrl() ? 'Online Permanen Tersinkron' : 'Online Real-Time Aktif', 'online');
+            };
+            es.onmessage = ev => {
+              try {
+                const evt = JSON.parse(ev.data || '{}');
+                if (!evt || !evt.message) return;
+                const msg = JSON.parse(evt.message);
+                if (!msg || msg.s === CLIENT_ID) return;
+
+                if (msg.t === 'patch') {
+                  if (mergeRemote(msg)) {
+                    saveLocalOnly();
+                    toast('🔄 Update terbaru masuk dari pengguna lain!');
+                  }
+                  setSyncUI(getCloudDbUrl() ? 'Online Permanen Tersinkron' : 'Online Real-Time Aktif', 'online');
+                } else if (msg.t === 'hello') {
+                  const myMax = getMaxTimestamp(state);
+                  const peerMax = Number(msg.maxTs || 1);
+                  const now = Date.now();
+                  if (myMax > 1000 && myMax > peerMax && (now - lastGossipSentAt) > 3500) {
+                    lastGossipSentAt = now;
+                    setTimeout(() => { publishChunkedSnapshot(); }, 200 + Math.floor(Math.random() * 500));
+                  }
+                }
+              } catch (ignore) {}
+            };
+          }
+        } catch (e) {}
+
+        // Announce presence so online peers can share latest state even if 12h relay cache rotated
+        setTimeout(() => {
+          postNtfyMessage({ t: 'hello', s: CLIENT_ID, maxTs: getMaxTimestamp(state) }).catch(() => {});
+        }, 700);
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') pullCloud(true);
+        });
+        window.addEventListener('focus', () => pullCloud(true));
+        setInterval(() => pullCloud(true), 20000);
       }
 
       const DEFAULT_PUBLIC_URL = 'https://jacdeff-dev.github.io/KENDARAAN/';
@@ -1696,10 +2156,15 @@
       }
 
       function getBasePublicUrl() {
+        let base = DEFAULT_PUBLIC_URL;
         if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-          return window.location.origin + window.location.pathname;
+          base = window.location.origin + window.location.pathname;
         }
-        return DEFAULT_PUBLIC_URL;
+        const dbUrl = getCloudDbUrl();
+        if (dbUrl) {
+          return `${base}?db=${encodeURIComponent(dbUrl)}`;
+        }
+        return base;
       }
 
       function buildShareUrl() {
@@ -1710,27 +2175,45 @@
       }
 
       function checkIncomingSharedUrl() {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          const dbParam = sp.get('db');
+          if (dbParam && /^https?:\/\//i.test(dbParam)) {
+            localStorage.setItem(CLOUD_URL_KEY, dbParam.trim());
+          }
+        } catch (e) {}
+
         const h = window.location.hash || '';
         if (!h.startsWith('#share=')) return;
         try {
           const token = h.slice('#share='.length);
           const shared = decodeShareState(token);
           if (shared && Array.isArray(shared.vehicles)) {
-            if (confirm(`Ditemukan data bersama (${shared.vehicles.length} kendaraan & ${(shared.serviceHistory || []).length} riwayat service) dari link yang dibagikan. Muat data ini ke perangkat Anda?`)) {
-              state = {
-                vehicles: shared.vehicles || [],
-                serviceHistory: shared.serviceHistory || [],
-                taxHistory: shared.taxHistory || []
-              };
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-              toast('✅ Data bersama dari link berhasil dimuat!');
+            if (confirm(`Ditemukan data bersama (${shared.vehicles.length} kendaraan & ${(shared.serviceHistory || []).length} riwayat service) dari link yang dibagikan. Gabungkan data ini?`)) {
+              mergeRemote(shared);
+              saveState();
+              toast('✅ Data bersama dari link berhasil dimuat & disinkronkan!');
             }
             if (window.history && window.history.replaceState) {
-              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              const dbParam = new URLSearchParams(window.location.search).get('db');
+              const cleanQs = dbParam ? `?db=${encodeURIComponent(dbParam)}` : '';
+              window.history.replaceState(null, '', window.location.pathname + cleanQs);
             }
           }
         } catch (err) {
           console.error('Gagal membaca data dari link:', err);
+        }
+      }
+
+      function refreshCloudDbUI() {
+        const inp = document.getElementById('cloudDbUrlInput');
+        const info = document.getElementById('cloudDbInfo');
+        const url = getCloudDbUrl();
+        if (inp) inp.value = url;
+        if (info) {
+          info.innerHTML = url
+            ? `Status: <strong style="color:var(--success);">Terhubung ke Database Cloud Permanen</strong> (otomatis ikut saat <strong>Bagikan Link</strong>).`
+            : `Status: Menggunakan <strong>Sinkronisasi Real-Time Bawaan</strong> (Zero-Config, otomatis aktif untuk semua pemegang link).`;
         }
       }
       function getVehicle(id) {
@@ -2263,11 +2746,17 @@
             return;
           }
 
+          const nowTs = Date.now();
+          const existingV = id ? getVehicle(id) : null;
           const payload = {
             id: id || uid('veh'),
             plate, brand, type, color, engineCapacity,
             buyMonth, buyYear, currentKm, lastServiceKm, lastServiceDate,
-            taxDueDate, taxCost
+            taxDueDate, taxCost,
+            updatedAt: nowTs,
+            kmUpdatedAt: (!existingV || existingV.currentKm !== currentKm) ? nowTs : Number(existingV.kmUpdatedAt || nowTs),
+            serviceUpdatedAt: (!existingV || existingV.lastServiceKm !== lastServiceKm || existingV.lastServiceDate !== lastServiceDate) ? nowTs : Number(existingV.serviceUpdatedAt || nowTs),
+            taxUpdatedAt: (!existingV || existingV.taxDueDate !== taxDueDate || existingV.taxCost !== taxCost) ? nowTs : Number(existingV.taxUpdatedAt || nowTs)
           };
 
           if (id) {
@@ -2280,7 +2769,7 @@
           }
 
           closeModal('modalVehicle');
-          saveState();
+          saveState({ v: [payload] });
         });
 
         // Submit Quick Odometer
@@ -2289,9 +2778,12 @@
           const v = getVehicle(document.getElementById('odoVehicleId').value);
           if (!v) return;
           const newKm = Number(document.getElementById('odoNewKm').value || 0);
+          const nowTs = Date.now();
           v.currentKm = newKm;
+          v.kmUpdatedAt = nowTs;
+          v.updatedAt = nowTs;
           closeModal('modalOdo');
-          saveState();
+          saveState({ v: [v] });
           const ev = evaluateDualService(v);
           if (ev.overall !== 'SAFE') {
             toast(`⚠️ KM diupdate! ${v.plate}: ${ev.summaryText}`);
@@ -2320,16 +2812,20 @@
             .filter(Boolean);
 
           const allItems = [...new Set([...selectedQuickParts, ...customItems])];
+          const nowTs = Date.now();
 
           if (odoKm > v.currentKm) {
             v.currentKm = odoKm;
+            v.kmUpdatedAt = nowTs;
           }
           if (category === 'BERKALA') {
             v.lastServiceKm = odoKm;
             v.lastServiceDate = date;
+            v.serviceUpdatedAt = nowTs;
           }
+          v.updatedAt = nowTs;
 
-          state.serviceHistory.push({
+          const srvRec = {
             id: uid('srv'),
             vehicleId: v.id,
             plate: v.plate,
@@ -2340,11 +2836,13 @@
             workshop,
             replacedItems: allItems,
             notes,
-            cost
-          });
+            cost,
+            updatedAt: nowTs
+          };
+          state.serviceHistory.push(srvRec);
 
           closeModal('modalService');
-          saveState();
+          saveState({ v: [v], sh: [srvRec] });
           switchTab('riwayat');
           toast(
             category === 'BERKALA'
@@ -2363,11 +2861,14 @@
           const newDue = document.getElementById('txNewDue').value;
           const cost = Number(document.getElementById('txCost').value || 0);
           const notes = document.getElementById('txNotes').value.trim();
+          const nowTs = Date.now();
 
           v.taxDueDate = newDue;
           if (cost > 0) v.taxCost = cost;
+          v.taxUpdatedAt = nowTs;
+          v.updatedAt = nowTs;
 
-          state.taxHistory.push({
+          const taxRec = {
             id: uid('tax'),
             vehicleId: v.id,
             plate: v.plate,
@@ -2375,11 +2876,13 @@
             prevDue,
             newDue,
             cost,
-            notes
-          });
+            notes,
+            updatedAt: nowTs
+          };
+          state.taxHistory.push(taxRec);
 
           closeModal('modalTax');
-          saveState();
+          saveState({ v: [v], th: [taxRec] });
           toast(`📋 Pajak tahunan ${v.plate} diperpanjang sampai ${fmtDateID(newDue)}.`);
         });
 
@@ -2394,8 +2897,9 @@
           else if (act === 'del-veh') {
             const v = getVehicle(id);
             if (v && confirm(`Hapus kendaraan ${v.plate}?`)) {
+              state.deletedIds.push(id);
               state.vehicles = state.vehicles.filter(x => x.id !== id);
-              saveState();
+              saveState({ d: [id] });
               toast(`🗑️ Kendaraan ${v.plate} dihapus.`);
             }
           } else if (act === 'update-odo') openOdoModal(id);
@@ -2403,8 +2907,9 @@
           else if (act === 'pay-tax') openTaxModal(id);
           else if (act === 'del-history') {
             if (confirm('Hapus catatan riwayat service ini?')) {
+              state.deletedIds.push(id);
               state.serviceHistory = state.serviceHistory.filter(x => x.id !== id);
-              saveState();
+              saveState({ d: [id] });
               toast('🗑️ Riwayat service dihapus.');
             }
           }
@@ -2468,13 +2973,15 @@
             try {
               const p = JSON.parse(ev.target.result);
               if (!p || !Array.isArray(p.vehicles)) throw new Error('Invalid');
+              const nowTs = Date.now();
               state = {
-                vehicles: p.vehicles || [],
-                serviceHistory: p.serviceHistory || [],
-                taxHistory: p.taxHistory || []
+                vehicles: (p.vehicles || []).map(v => normalizeVehicle({ ...v, updatedAt: nowTs })),
+                serviceHistory: (p.serviceHistory || []).map(r => normalizeRecord({ ...r, updatedAt: nowTs })),
+                taxHistory: (p.taxHistory || []).map(r => normalizeRecord({ ...r, updatedAt: nowTs })),
+                deletedIds: Array.isArray(p.deletedIds) ? p.deletedIds : []
               };
               saveState();
-              toast('📂 Data berhasil dimuat!');
+              toast('📂 Data berhasil dimuat & disinkronkan!');
             } catch (err) {
               alert('File JSON tidak valid.');
             }
@@ -2485,17 +2992,73 @@
 
         document.getElementById('btnResetDemo').addEventListener('click', () => {
           if (confirm('Kembalikan ke data simulasi awal?')) {
-            state = createSampleState();
+            const demo = createSampleState();
+            const nowTs = Date.now();
+            state = {
+              vehicles: demo.vehicles.map(v => normalizeVehicle({ ...v, updatedAt: nowTs })),
+              serviceHistory: demo.serviceHistory.map(r => normalizeRecord({ ...r, updatedAt: nowTs })),
+              taxHistory: demo.taxHistory.map(r => normalizeRecord({ ...r, updatedAt: nowTs })),
+              deletedIds: []
+            };
             saveState();
             toast('🔄 Data contoh berhasil dimuat ulang.');
           }
         });
+
+        // Cloud Sync Buttons & Permanent Cloud DB Controls
+        document.getElementById('btnSyncNow').addEventListener('click', () => pullCloud(false));
+        document.getElementById('btnSyncTabNow').addEventListener('click', async () => {
+          await pullCloud(false);
+          await publishChunkedSnapshot();
+        });
+
+        document.getElementById('btnSaveCloudDb').addEventListener('click', async () => {
+          const url = document.getElementById('cloudDbUrlInput').value.trim();
+          if (!url || !/^https?:\/\//i.test(url)) {
+            alert('Masukkan URL Google Apps Script (/exec) atau Firebase Realtime Database (.json) yang valid.');
+            return;
+          }
+          localStorage.setItem(CLOUD_URL_KEY, url);
+          refreshCloudDbUI();
+          setSyncUI('Menguji Koneksi Cloud...', 'online');
+          const remoteData = await readPermanentCloudDb();
+          if (remoteData) mergeRemote(remoteData);
+          const ok = await writePermanentCloudDb();
+          if (ok) {
+            saveLocalOnly();
+            setSyncUI('Online Permanen Tersinkron', 'online');
+            toast('🟢 Database Cloud Permanen terhubung & tersinkron!');
+          } else {
+            setSyncUI('Online Real-Time Aktif', 'online');
+            toast('⚠️ Gagal menulis ke URL tersebut. Pastikan akses "Anyone" aktif di Apps Script / Rules Firebase terbuka.');
+          }
+        });
+
+        document.getElementById('btnClearCloudDb').addEventListener('click', () => {
+          localStorage.removeItem(CLOUD_URL_KEY);
+          refreshCloudDbUI();
+          toast('🔌 Koneksi Cloud Permanen diputus (tetap memakai Sync Real-Time bawaan).');
+        });
+
+        document.getElementById('btnCopyGasCode').addEventListener('click', async () => {
+          const el = document.getElementById('gasSnippet');
+          try {
+            await navigator.clipboard.writeText(el.value);
+          } catch (e) {
+            el.select();
+            document.execCommand('copy');
+          }
+          toast('📋 Kode Google Apps Script disalin!');
+        });
       }
 
       checkIncomingSharedUrl();
+      refreshCloudDbUI();
       initFormOptions();
       bindEvents();
       renderAll();
+      pullCloud(true);
+      initRealtimeSync();
     })();
   </script>
 </body>
