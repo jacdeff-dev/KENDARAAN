@@ -2041,11 +2041,33 @@ function doPost(e) {
         }
       }
 
-      async function pullCloud(silent) {
+      const seenAttUrls = new Set();
+      let lastNtfyUnix = 0;
+      let pendingGossipTimer = null;
+
+      async function resolveNtfyEvent(evt) {
+        if (!evt || evt.event !== 'message') return null;
+        if (evt.time && Number(evt.time) > lastNtfyUnix) lastNtfyUnix = Number(evt.time);
+        const raw = String(evt.message || '').trim();
+        if (raw.startsWith('{')) {
+          try { return JSON.parse(raw); } catch (e) {}
+        }
+        if (evt.attachment && evt.attachment.url && !seenAttUrls.has(evt.attachment.url)) {
+          seenAttUrls.add(evt.attachment.url);
+          try {
+            const r = await fetch(evt.attachment.url, { method: 'GET', cache: 'no-store' });
+            if (r.ok) return await r.json();
+          } catch (e) {}
+        }
+        return null;
+      }
+
+      async function pullCloud(silent, fullFetch) {
         if (syncBusy) return;
         syncBusy = true;
         let onlineOk = false;
         let anyChange = false;
+        let remoteMaxSeen = 1;
 
         if (getCloudDbUrl()) {
           const permData = await readPermanentCloudDb();
@@ -2056,20 +2078,25 @@ function doPost(e) {
         }
 
         try {
-          const res = await fetch(NTFY_URL + '/json?poll=1&since=12h', { method: 'GET', cache: 'no-store' });
+          const sinceArg = (fullFetch || lastNtfyUnix === 0) ? 'all' : String(Math.max(1, lastNtfyUnix - 10));
+          const res = await fetch(NTFY_URL + '/json?poll=1&since=' + encodeURIComponent(sinceArg), { method: 'GET', cache: 'no-store' });
           if (res.ok) {
             onlineOk = true;
             const txt = await res.text();
+            const evts = [];
             txt.split('\n').map(l => l.trim()).filter(Boolean).forEach(line => {
               try {
                 const evt = JSON.parse(line);
-                if (evt && evt.event === 'message' && evt.message) {
-                  const msg = JSON.parse(evt.message);
-                  if (msg && msg.t === 'patch' && mergeRemote(msg)) {
-                    anyChange = true;
-                  }
-                }
+                if (evt && evt.event === 'message') evts.push(evt);
               } catch (ignore) {}
+            });
+            const resolved = await Promise.all(evts.map(resolveNtfyEvent));
+            resolved.forEach(msg => {
+              if (!msg || msg.t !== 'patch') return;
+              (msg.v || msg.vehicles || []).forEach(v => { remoteMaxSeen = Math.max(remoteMaxSeen, Number(v.updatedAt || 1), Number(v.kmUpdatedAt || 1), Number(v.serviceUpdatedAt || 1), Number(v.taxUpdatedAt || 1)); });
+              (msg.sh || msg.serviceHistory || []).forEach(r => { remoteMaxSeen = Math.max(remoteMaxSeen, Number(r.updatedAt || 1)); });
+              (msg.th || msg.taxHistory || []).forEach(r => { remoteMaxSeen = Math.max(remoteMaxSeen, Number(r.updatedAt || 1)); });
+              if (mergeRemote(msg)) anyChange = true;
             });
           }
         } catch (e) {
@@ -2081,6 +2108,12 @@ function doPost(e) {
           if (!silent) toast('🔄 Data terbaru berhasil disinkronkan!');
         } else if (!silent && onlineOk) {
           toast('🟢 Data sudah paling baru & tersinkron!');
+        }
+
+        // If relay had no recent vehicles (e.g. rotated overnight) and this device holds newer edits, refresh relay automatically
+        if (onlineOk && fullFetch && getMaxTimestamp(state) > remoteMaxSeen && getMaxTimestamp(state) > 1000 && (Date.now() - lastGossipSentAt) > 15000) {
+          lastGossipSentAt = Date.now();
+          publishChunkedSnapshot().catch(() => {});
         }
 
         if (onlineOk) {
@@ -2098,14 +2131,15 @@ function doPost(e) {
             es.onopen = () => {
               setSyncUI(getCloudDbUrl() ? 'Online Permanen Tersinkron' : 'Online Real-Time Aktif', 'online');
             };
-            es.onmessage = ev => {
+            es.onmessage = async ev => {
               try {
                 const evt = JSON.parse(ev.data || '{}');
-                if (!evt || !evt.message) return;
-                const msg = JSON.parse(evt.message);
+                const msg = await resolveNtfyEvent(evt);
                 if (!msg || msg.s === CLIENT_ID) return;
 
                 if (msg.t === 'patch') {
+                  if (pendingGossipTimer) { clearTimeout(pendingGossipTimer); pendingGossipTimer = null; }
+                  lastGossipSentAt = Date.now();
                   if (mergeRemote(msg)) {
                     saveLocalOnly();
                     toast('🔄 Update terbaru masuk dari pengguna lain!');
@@ -2115,9 +2149,12 @@ function doPost(e) {
                   const myMax = getMaxTimestamp(state);
                   const peerMax = Number(msg.maxTs || 1);
                   const now = Date.now();
-                  if (myMax > 1000 && myMax > peerMax && (now - lastGossipSentAt) > 3500) {
-                    lastGossipSentAt = now;
-                    setTimeout(() => { publishChunkedSnapshot(); }, 200 + Math.floor(Math.random() * 500));
+                  if (myMax > 1000 && myMax > peerMax && (now - lastGossipSentAt) > 5000 && !pendingGossipTimer) {
+                    pendingGossipTimer = setTimeout(() => {
+                      pendingGossipTimer = null;
+                      lastGossipSentAt = Date.now();
+                      publishChunkedSnapshot();
+                    }, 350 + Math.floor(Math.random() * 800));
                   }
                 }
               } catch (ignore) {}
@@ -2125,16 +2162,17 @@ function doPost(e) {
           }
         } catch (e) {}
 
-        // Announce presence so online peers can share latest state even if 12h relay cache rotated
+        // Announce presence so online peers can share latest state even if relay cache rotated
         setTimeout(() => {
           postNtfyMessage({ t: 'hello', s: CLIENT_ID, maxTs: getMaxTimestamp(state) }).catch(() => {});
         }, 700);
 
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') pullCloud(true);
+          if (document.visibilityState === 'visible') pullCloud(true, false);
         });
-        window.addEventListener('focus', () => pullCloud(true));
-        setInterval(() => pullCloud(true), 20000);
+        window.addEventListener('focus', () => pullCloud(true, false));
+        window.addEventListener('online', () => pullCloud(true, true));
+        setInterval(() => pullCloud(true, false), 20000);
       }
 
       const DEFAULT_PUBLIC_URL = 'https://jacdeff-dev.github.io/KENDARAAN/';
@@ -3006,9 +3044,9 @@ function doPost(e) {
         });
 
         // Cloud Sync Buttons & Permanent Cloud DB Controls
-        document.getElementById('btnSyncNow').addEventListener('click', () => pullCloud(false));
+        document.getElementById('btnSyncNow').addEventListener('click', () => pullCloud(false, true));
         document.getElementById('btnSyncTabNow').addEventListener('click', async () => {
-          await pullCloud(false);
+          await pullCloud(false, true);
           await publishChunkedSnapshot();
         });
 
@@ -3057,7 +3095,7 @@ function doPost(e) {
       initFormOptions();
       bindEvents();
       renderAll();
-      pullCloud(true);
+      pullCloud(true, true);
       initRealtimeSync();
     })();
   </script>
