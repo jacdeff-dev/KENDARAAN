@@ -1191,6 +1191,7 @@ function doPost(e) {
             <div class="field">
               <label for="vPlate">Nomor Polisi *</label>
               <input type="text" class="input" id="vPlate" placeholder="Contoh: B 1245 PAS" required />
+              <div id="vPlateDupAlert" style="display:none;margin-top:4px;padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:600;"></div>
             </div>
             <div class="field">
               <label for="vBrand">Merk &amp; Tipe Kendaraan *</label>
@@ -1265,7 +1266,7 @@ function doPost(e) {
         </div>
         <div class="modal-foot">
           <button type="button" class="btn btn-outline" data-close="modalVehicle">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Kendaraan</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveVehicle">Simpan Kendaraan</button>
         </div>
       </form>
     </div>
@@ -1925,6 +1926,28 @@ function doPost(e) {
         }
 
         state.deletedIds = [...delSet].slice(-250);
+
+        // Deduplicate vehicles with identical normalized license plates (guards simultaneous multi-user additions)
+        const byPlate = new Map();
+        const dedupedVehicles = [];
+        state.vehicles.forEach(v => {
+          const pk = normalizePlateKey(v.plate);
+          if (!pk) { dedupedVehicles.push(v); return; }
+          const exIdx = byPlate.get(pk);
+          if (exIdx === undefined) {
+            byPlate.set(pk, dedupedVehicles.length);
+            dedupedVehicles.push(v);
+          } else {
+            const exV = dedupedVehicles[exIdx];
+            const winner = Number(v.updatedAt || 1) > Number(exV.updatedAt || 1)
+              ? mergeVehicleFieldWise(exV, v)
+              : mergeVehicleFieldWise(v, exV);
+            dedupedVehicles[exIdx] = winner;
+            changed = true;
+          }
+        });
+        state.vehicles = dedupedVehicles;
+
         return changed;
       }
 
@@ -2254,6 +2277,40 @@ function doPost(e) {
             : `Status: Menggunakan <strong>Sinkronisasi Real-Time Bawaan</strong> (Zero-Config, otomatis aktif untuk semua pemegang link).`;
         }
       }
+      function normalizePlateKey(p) {
+        return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      }
+
+      function formatPlateText(p) {
+        return String(p || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      }
+
+      function findDuplicatePlate(plateStr, ignoreId) {
+        const key = normalizePlateKey(plateStr);
+        if (!key) return null;
+        return state.vehicles.find(v => (!ignoreId || v.id !== ignoreId) && normalizePlateKey(v.plate) === key) || null;
+      }
+
+      function checkPlateDuplicateLive() {
+        const plateEl = document.getElementById('vPlate');
+        const alertEl = document.getElementById('vPlateDupAlert');
+        const saveBtn = document.getElementById('btnSaveVehicle');
+        const editingId = document.getElementById('vId').value || '';
+        const dup = findDuplicatePlate(plateEl.value, editingId);
+        if (dup) {
+          alertEl.style.display = 'block';
+          alertEl.textContent = `⛔ Nomor Polisi "${dup.plate}" sudah terdaftar (${dup.brand}). Tidak bisa input ganda — silakan edit data kendaraan tersebut.`;
+          plateEl.style.borderColor = '#dc2626';
+          if (saveBtn) { saveBtn.disabled = true; saveBtn.style.opacity = '0.55'; saveBtn.style.cursor = 'not-allowed'; }
+          return dup;
+        }
+        alertEl.style.display = 'none';
+        alertEl.textContent = '';
+        plateEl.style.borderColor = '';
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.style.opacity = ''; saveBtn.style.cursor = ''; }
+        return null;
+      }
+
       function getVehicle(id) {
         return state.vehicles.find(v => v.id === id) || null;
       }
@@ -2566,6 +2623,9 @@ function doPost(e) {
         renderVehicles();
         renderServiceHistory();
         renderTaxViews();
+        if (document.getElementById('modalVehicle')?.classList.contains('open')) {
+          checkPlateDuplicateLive();
+        }
       }
 
       // Modal Openers
@@ -2580,6 +2640,7 @@ function doPost(e) {
         document.getElementById('vLastServiceKm').value = 0;
         document.getElementById('vLastServiceDate').value = todayISO();
         document.getElementById('vTaxDueDate').value = addMonthsISO(todayISO(), 12);
+        checkPlateDuplicateLive();
         openModal('modalVehicle');
       }
 
@@ -2611,6 +2672,7 @@ function doPost(e) {
         document.getElementById('vLastServiceDate').value = v.lastServiceDate || todayISO();
         document.getElementById('vTaxDueDate').value = v.taxDueDate || todayISO();
         document.getElementById('vTaxCost').value = v.taxCost || '';
+        checkPlateDuplicateLive();
         openModal('modalVehicle');
       }
 
@@ -2760,11 +2822,20 @@ function doPost(e) {
           document.getElementById(id).addEventListener('change', renderServiceHistory);
         });
 
+        // Live duplicate license plate check
+        document.getElementById('vPlate').addEventListener('input', checkPlateDuplicateLive);
+
         // Submit Vehicle
         document.getElementById('formVehicle').addEventListener('submit', e => {
           e.preventDefault();
           const id = document.getElementById('vId').value;
-          const plate = document.getElementById('vPlate').value.trim().toUpperCase();
+          const plate = formatPlateText(document.getElementById('vPlate').value);
+          const dup = checkPlateDuplicateLive();
+          if (dup) {
+            alert(`⛔ Nomor Polisi "${dup.plate}" sudah terdaftar (${dup.brand})!\n\nUser tidak dapat menginput nomor polisi yang sama. Silakan edit atau update KM pada kendaraan tersebut.`);
+            document.getElementById('vPlate').focus();
+            return;
+          }
           const brand = document.getElementById('vBrand').value.trim();
           const type = document.getElementById('vType').value;
           const color = document.getElementById('vColor').value.trim();
